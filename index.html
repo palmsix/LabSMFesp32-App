@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriPulse IoT • ESP32 & Supabase Cloud Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Kanit', sans-serif;
+      background-color: #eef2ff;
+      color: #1e1b4b;
+    }
+    .font-code {
+      font-family: 'Fira Code', monospace;
+    }
+    /* Custom Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 7px;
+      background: #c7d2fe;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: #4f46e5;
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.4);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"].cyan-thumb::-webkit-slider-thumb {
+      background: #0891b2;
+      box-shadow: 0 2px 6px rgba(8, 145, 178, 0.4);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row">
+
+  <!-- LEFT SIDEBAR NAVIGATION (INDIGO / SLATE) -->
+  <aside class="w-full lg:w-72 bg-[#1e1b4b] text-indigo-100 flex flex-col justify-between shrink-0 shadow-xl">
+    <div class="p-6">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-500 flex items-center justify-center text-white font-bold text-xl shadow-md">
+          ⚡
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-white tracking-wide leading-tight">AgriPulse IoT</h1>
+          <p class="text-[11px] text-indigo-300 font-code">ESP32 Cloud Simulator</p>
+        </div>
+      </div>
+
+      <!-- Connection Status Pill -->
+      <div id="sidebarStatusCard" class="bg-indigo-950/80 border border-indigo-800/80 rounded-2xl p-3.5 mb-6">
+        <div class="flex items-center gap-2 text-xs font-semibold text-amber-300 mb-1" id="sidebarStatusTitle">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+          <span>Demo Mode (จำลอง)</span>
+        </div>
+        <p class="text-[11px] text-indigo-300 leading-relaxed" id="sidebarStatusDesc">
+          กำลังจำลองข้อมูลในเบราว์เซอร์ กรอก API ด้านขวาเพื่อเชื่อมต่อ Supabase จริง
+        </p>
+        <div class="mt-3 pt-2.5 border-t border-indigo-800/60 flex justify-between text-[11px] font-code text-cyan-300">
+          <span id="sideGhCount">GH: 2</span>
+          <span id="sideDevCount">DEV: 6</span>
+        </div>
+      </div>
+
+      <!-- Navigation Menu -->
+      <nav class="space-y-1.5">
+        <button onclick="switchTab('tab-connect')" id="nav-tab-connect" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition bg-indigo-600 text-white shadow-sm">
+          <span>🔌</span>
+          <span>1. เชื่อมต่อ &amp; ฐานข้อมูล</span>
+        </button>
+        <button onclick="switchTab('tab-master')" id="nav-tab-master" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-indigo-200 hover:bg-indigo-900/70">
+          <span>🏗️</span>
+          <span>2. โรงเรือน &amp; อุปกรณ์</span>
+        </button>
+        <button onclick="switchTab('tab-esp32')" id="nav-tab-esp32" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-indigo-200 hover:bg-indigo-900/70">
+          <span>🎛️</span>
+          <span>3. จำลองบอร์ด ESP32</span>
+        </button>
+        <button onclick="switchTab('tab-logs')" id="nav-tab-logs" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-indigo-200 hover:bg-indigo-900/70">
+          <span>📊</span>
+          <span>4. ตารางประวัติ &amp; API Log</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Bottom Quick Actions -->
+    <div class="p-6 border-t border-indigo-900/80 space-y-2.5">
+      <button onclick="openSqlModal()" class="w-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-cyan-200 text-xs font-medium py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-2">
+        <span>📄</span>
+        <span>ดู / ดาวน์โหลด schema.sql</span>
+      </button>
+      <div class="text-[10px] text-center text-indigo-400 font-code">
+        4 Tables • PK / FK / RLS Ready
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full space-y-6">
+
+    <!-- TOP QUICK BAR -->
+    <div class="bg-white rounded-2xl shadow-xs border border-indigo-100 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2 text-xs sm:text-sm text-slate-600">
+        <span class="bg-indigo-100 text-indigo-700 font-bold px-2.5 py-0.5 rounded-lg text-xs">LAB</span>
+        <span>ระบบจำลองการส่ง-รับข้อมูล IoT Smart Farm ผ่าน Supabase REST API</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="refreshAllData()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+          <span>🔄</span>
+          <span>ดึงข้อมูลล่าสุด (GET)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- TAB 1: SUPABASE CONNECTION -->
+    <section id="tab-connect" class="tab-section space-y-6">
+      <div class="bg-white rounded-3xl shadow-sm border border-indigo-100 p-6 sm:p-8">
+        <div class="max-w-2xl">
+          <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">Step 0 • Cloud Setup</span>
+          <h2 class="text-2xl font-bold text-slate-900 mt-3">เชื่อมต่อฐานข้อมูล Supabase ของคุณ</h2>
+          <p class="text-sm text-slate-500 mt-1">
+            คัดลอกค่า <strong>Project URL</strong> และ <strong>Anon Public Key</strong> จากหน้า Project Settings &gt; API บน Supabase มาวางด้านล่างเพื่อเริ่มทดสอบส่งข้อมูลจริง
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">SUPABASE_URL (Project URL)</label>
+            <input id="inputSupabaseUrl" type="text" placeholder="https://xxxxxxxxxxxx.supabase.co"
+              class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-code focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">SUPABASE_ANON_KEY (Public Key)</label>
+            <input id="inputSupabaseKey" type="text" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+              class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-code focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <button onclick="connectSupabase()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-6 py-2.5 rounded-xl shadow-sm transition">
+            ✅ เชื่อมต่อฐานข้อมูลจริง
+          </button>
+          <button onclick="switchToDemoMode()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm px-5 py-2.5 rounded-xl transition">
+            สลับกลับโหมดจำลอง (Demo)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MASTER DATA (GREENHOUSES & DEVICES) -->
+    <section id="tab-master" class="tab-section hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Card 1: Greenhouses -->
+        <div class="bg-white rounded-3xl shadow-sm border border-indigo-100 p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-slate-900">🏡 เพิ่มโรงเรือน (<code class="font-code text-sm text-indigo-600">greenhouses</code>)</h3>
+            <span class="text-[11px] font-code bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-lg">PK: greenhouse_id</span>
+          </div>
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อโรงเรือน (name)</label>
+              <input id="ghName" type="text" placeholder="เช่น โรงเรือนไฮโดรโปนิกส์ 01"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">ชนิดพืช (crop_type)</label>
+                <input id="ghCrop" type="text" placeholder="เช่น เมล่อน / ผักสลัด"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">พื้นที่ ตร.ม. (area_sqm)</label>
+                <input id="ghArea" type="number" value="120"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">สถานะ (status)</label>
+              <select id="ghStatus" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="active">active (เปิดใช้งาน)</option>
+                <option value="maintenance">maintenance (ปิดปรับปรุง)</option>
+              </select>
+            </div>
+            <button onclick="insertGreenhouse()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm py-2.5 rounded-xl transition">
+              + บันทึกโรงเรือนใหม่ (POST)
+            </button>
+          </div>
+        </div>
+
+        <!-- Card 2: Devices -->
+        <div class="bg-white rounded-3xl shadow-sm border border-indigo-100 p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-slate-900">🔌 เพิ่มอุปกรณ์ (<code class="font-code text-sm text-cyan-600">devices</code>)</h3>
+            <span class="text-[11px] font-code bg-cyan-50 text-cyan-700 px-2.5 py-1 rounded-lg">FK: greenhouse_id</span>
+          </div>
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">เลือกโรงเรือนที่ติดตั้ง (greenhouse_id)</label>
+              <select id="devGhSelect" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"></select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">ชื่ออุปกรณ์ (device_name)</label>
+                <input id="devName" type="text" placeholder="เช่น DHT22_Main"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">ขา GPIO (gpio_pin)</label>
+                <input id="devGpio" type="text" placeholder="เช่น GPIO4"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">ประเภทอุปกรณ์ (device_type)</label>
+              <select id="devType" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                <option value="sensor">sensor (เซนเซอร์วัดค่า)</option>
+                <option value="actuator">actuator (อุปกรณ์ควบคุม)</option>
+              </select>
+            </div>
+            <button onclick="insertDevice()" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-sm py-2.5 rounded-xl transition">
+              + บันทึกอุปกรณ์ใหม่ (POST)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Registered Devices Preview -->
+      <div class="bg-white rounded-3xl shadow-sm border border-indigo-100 p-6">
+        <h4 class="text-sm font-bold text-slate-800 mb-3">รายการอุปกรณ์ทั้งหมดในระบบ</h4>
+        <div id="deviceTagList" class="flex flex-wrap gap-2"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: VIRTUAL ESP32 SIMULATOR -->
+    <section id="tab-esp32" class="tab-section hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Sensor Telemetry (7 cols) -->
+        <div class="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-indigo-100 p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 class="text-lg font-bold text-slate-900">📡 ส่งค่าเซนเซอร์ (<code class="font-code text-sm text-indigo-600">sensor_logs</code>)</h3>
+              <label class="inline-flex items-center gap-2 bg-indigo-50 px-3 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 cursor-pointer">
+                <input id="autoSendCheck" type="checkbox" onchange="toggleAutoSend()" class="rounded text-indigo-600" />
+                <span>ส่งอัตโนมัติทุก 5 วิ</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">โรงเรือน</label>
+                <select id="teleGhSelect" onchange="syncSensorDropdown()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">ตัวเซนเซอร์ (device_id)</label>
+                <select id="teleSensorSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+              </div>
+            </div>
+
+            <div class="space-y-4">
+              <div class="bg-indigo-50/60 rounded-2xl p-3.5">
+                <div class="flex justify-between text-xs font-semibold mb-1.5">
+                  <span>🌡️ อุณหภูมิ (temperature)</span>
+                  <span id="valTempBadge" class="font-code text-indigo-700">28.5 °C</span>
+                </div>
+                <input id="sliderTemp" type="range" min="15" max="45" step="0.1" value="28.5" oninput="updateSliderDisplays()" class="w-full" />
+              </div>
+
+              <div class="bg-indigo-50/60 rounded-2xl p-3.5">
+                <div class="flex justify-between text-xs font-semibold mb-1.5">
+                  <span>💧 ความชื้นสัมพัทธ์ (humidity)</span>
+                  <span id="valHumidBadge" class="font-code text-cyan-700">65.0 %</span>
+                </div>
+                <input id="sliderHumid" type="range" min="20" max="95" step="0.5" value="65.0" oninput="updateSliderDisplays()" class="w-full cyan-thumb" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="bg-indigo-50/60 rounded-2xl p-3.5">
+                  <div class="flex justify-between text-xs font-semibold mb-1.5">
+                    <span>☀️ แสง (ldr_value)</span>
+                    <span id="valLdrBadge" class="font-code text-indigo-700">2450</span>
+                  </div>
+                  <input id="sliderLdr" type="range" min="0" max="4095" step="10" value="2450" oninput="updateSliderDisplays()" class="w-full" />
+                </div>
+                <div class="bg-indigo-50/60 rounded-2xl p-3.5">
+                  <div class="flex justify-between text-xs font-semibold mb-1.5">
+                    <span>🎛️ ค่า VR (vr_value)</span>
+                    <span id="valVrBadge" class="font-code text-cyan-700">1800</span>
+                  </div>
+                  <input id="sliderVr" type="range" min="0" max="4095" step="10" value="1800" oninput="updateSliderDisplays()" class="w-full cyan-thumb" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-5 flex gap-3">
+            <button onclick="randomizeSensors()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm py-2.5 rounded-xl transition">
+              🎲 สุ่มค่า
+            </button>
+            <button onclick="insertSensorLog()" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm py-2.5 rounded-xl shadow-sm transition">
+              📤 ส่งค่าเข้า sensor_logs (POST)
+            </button>
+          </div>
+        </div>
+
+        <!-- Actuator Control (5 cols) -->
+        <div class="lg:col-span-5 bg-white rounded-3xl shadow-sm border border-indigo-100 p-6 flex flex-col justify-between">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900 mb-4">⚙️ สั่งงานอุปกรณ์ (<code class="font-code text-sm text-cyan-600">actuator_logs</code>)</h3>
+
+            <div class="space-y-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">อุปกรณ์ควบคุม (actuator)</label>
+                <select id="actDeviceSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1.5">สถานะ (state)</label>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button id="btnStateOff" type="button" onclick="setActuatorState(0)" class="py-2.5 rounded-xl font-bold text-xs border bg-rose-600 text-white border-rose-600">
+                    0 • ปิด (OFF)
+                  </button>
+                  <button id="btnStateOn" type="button" onclick="setActuatorState(1)" class="py-2.5 rounded-xl font-bold text-xs border bg-white text-slate-600 border-slate-300">
+                    1 • เปิด (ON)
+                  </button>
+                </div>
+              </div>
+
+              <div class="bg-cyan-50/70 rounded-2xl p-3.5">
+                <div class="flex justify-between text-xs font-semibold mb-1.5">
+                  <span>💡 ระดับ PWM (0–255)</span>
+                  <span id="valPwmBadge" class="font-code text-cyan-700">0 / 255</span>
+                </div>
+                <input id="sliderPwm" type="range" min="0" max="255" step="1" value="0" oninput="updatePwmDisplay()" class="w-full cyan-thumb" />
+                <div class="mt-2 flex items-center gap-2 text-xs text-slate-600">
+                  <span id="pwmBulb" class="w-3.5 h-3.5 rounded-full bg-slate-300 inline-block"></span>
+                  <span id="pwmPercentText">ความสว่างจำลอง: 0%</span>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1.5">โหมดสั่งงาน (control_mode)</label>
+                <div class="grid grid-cols-2 gap-2.5 text-xs font-semibold">
+                  <label class="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2 cursor-pointer">
+                    <input type="radio" name="controlMode" value="MANUAL" checked class="text-cyan-600" />
+                    <span>MANUAL</span>
+                  </label>
+                  <label class="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2 cursor-pointer">
+                    <input type="radio" name="controlMode" value="AUTO" class="text-cyan-600" />
+                    <span>AUTO</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button onclick="insertActuatorLog()" class="mt-5 w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-sm py-2.5 rounded-xl shadow-sm transition">
+            ⚡ บันทึกคำสั่งควบคุม (POST)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: LOGS & NETWORK INSPECTOR -->
+    <section id="tab-logs" class="tab-section hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Sensor Logs -->
+        <div class="bg-white rounded-3xl shadow-sm border border-indigo-100 overflow-hidden">
+          <div class="px-5 py-3.5 bg-indigo-50/70 border-b border-indigo-100 flex justify-between items-center">
+            <h3 class="text-sm font-bold text-indigo-950">📊 ตาราง sensor_logs (ล่าสุด)</h3>
+            <span id="sensorRowCount" class="text-xs font-code bg-white px-2.5 py-0.5 rounded-md border border-indigo-100">0 rows</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="py-2.5 px-3">ID</th>
+                  <th class="py-2.5 px-3">อุปกรณ์</th>
+                  <th class="py-2.5 px-3">Temp</th>
+                  <th class="py-2.5 px-3">Humid</th>
+                  <th class="py-2.5 px-3">LDR/VR</th>
+                  <th class="py-2.5 px-3">เวลา</th>
+                </tr>
+              </thead>
+              <tbody id="sensorLogsBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Actuator Logs -->
+        <div class="bg-white rounded-3xl shadow-sm border border-indigo-100 overflow-hidden">
+          <div class="px-5 py-3.5 bg-cyan-50/70 border-b border-cyan-100 flex justify-between items-center">
+            <h3 class="text-sm font-bold text-cyan-950">⚡ ตาราง actuator_logs (ล่าสุด)</h3>
+            <span id="actuatorRowCount" class="text-xs font-code bg-white px-2.5 py-0.5 rounded-md border border-cyan-100">0 rows</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="py-2.5 px-3">ID</th>
+                  <th class="py-2.5 px-3">อุปกรณ์</th>
+                  <th class="py-2.5 px-3">สถานะ</th>
+                  <th class="py-2.5 px-3">PWM</th>
+                  <th class="py-2.5 px-3">โหมด</th>
+                  <th class="py-2.5 px-3">เวลา</th>
+                </tr>
+              </thead>
+              <tbody id="actuatorLogsBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- REST API Console -->
+      <div class="bg-[#111827] text-slate-200 rounded-3xl p-5 sm:p-6 shadow-lg">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div class="text-sm font-bold text-cyan-400 font-code">
+            &gt;_ REST API &amp; HTTP Status Monitor (201 Created / 200 OK)
+          </div>
+          <button onclick="clearApiLogs()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded-lg text-slate-300">
+            ล้าง Log
+          </button>
+        </div>
+        <div id="apiLogContainer" class="mt-3 space-y-2.5 max-h-64 overflow-y-auto font-code text-xs"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: schema.sql -->
+  <div id="sqlModal" class="fixed inset-0 bg-indigo-950/70 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 bg-[#1e1b4b] text-white flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">สคริปต์ฐานข้อมูล (<code class="font-code text-cyan-300">schema.sql</code>)</h3>
+          <p class="text-xs text-indigo-300">รองรับการรันซ้ำ (มี DROP POLICY IF EXISTS ป้องกัน Error 42710)</p>
+        </div>
+        <button onclick="closeSqlModal()" class="text-indigo-300 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 overflow-y-auto bg-slate-950 text-cyan-300 font-code text-xs leading-relaxed">
+        <pre id="sqlCodeContent"></pre>
+      </div>
+      <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
+        <button onclick="copySqlCode()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-xl">
+          📋 คัดลอก SQL
+        </button>
+        <button onclick="downloadSqlFile()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-xl">
+          ⬇️ ดาวน์โหลด schema.sql
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SCHEMA_SQL = `-- 1. ตารางโรงเรือน (greenhouses)
+CREATE TABLE IF NOT EXISTS greenhouses (
+  greenhouse_id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  crop_type VARCHAR(100),
+  area_sqm NUMERIC(10, 2) DEFAULT 0,
+  status VARCHAR(30) DEFAULT 'active',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. ตารางอุปกรณ์ (devices)
+CREATE TABLE IF NOT EXISTS devices (
+  device_id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  greenhouse_id BIGINT NOT NULL REFERENCES greenhouses(greenhouse_id) ON DELETE RESTRICT,
+  device_name VARCHAR(100) NOT NULL,
+  device_type VARCHAR(30) NOT NULL CHECK (device_type IN ('sensor', 'actuator')),
+  gpio_pin VARCHAR(30),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 3. ตารางบันทึกค่าเซนเซอร์ (sensor_logs)
+CREATE TABLE IF NOT EXISTS sensor_logs (
+  log_id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  device_id BIGINT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+  temperature NUMERIC(5, 2),
+  humidity NUMERIC(5, 2),
+  ldr_value INTEGER,
+  vr_value INTEGER,
+  recorded_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 4. ตารางบันทึกการสั่งงานอุปกรณ์ควบคุม (actuator_logs)
+CREATE TABLE IF NOT EXISTS actuator_logs (
+  act_log_id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  device_id BIGINT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+  state INTEGER NOT NULL CHECK (state IN (0, 1)),
+  pwm_brightness INTEGER DEFAULT 0 CHECK (pwm_brightness BETWEEN 0 AND 255),
+  control_mode VARCHAR(20) DEFAULT 'MANUAL',
+  executed_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- เปิดใช้งาน RLS และป้องกัน Error 42710 ด้วย DROP POLICY IF EXISTS
+ALTER TABLE greenhouses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE devices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sensor_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE actuator_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow public all greenhouses" ON greenhouses;
+DROP POLICY IF EXISTS "Allow public all devices" ON devices;
+DROP POLICY IF EXISTS "Allow public all sensor_logs" ON sensor_logs;
+DROP POLICY IF EXISTS "Allow public all actuator_logs" ON actuator_logs;
+
+CREATE POLICY "Allow public all greenhouses" ON greenhouses FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public all devices" ON devices FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public all sensor_logs" ON sensor_logs FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public all actuator_logs" ON actuator_logs FOR ALL USING (true) WITH CHECK (true);`;
+
+    let isLiveMode = false;
+    let supabaseClient = null;
+    let currentActuatorState = 0;
+    let autoSendTimer = null;
+
+    let demoData = {
+      greenhouses: [
+        { greenhouse_id: 1, name: 'โรงเรือนเมล่อน A', crop_type: 'เมล่อนญี่ปุ่น', area_sqm: 120, status: 'active' },
+        { greenhouse_id: 2, name: 'โรงเรือนผักสลัด B', crop_type: 'กรีนโอ๊ค', area_sqm: 80, status: 'active' }
+      ],
+      devices: [
+        { device_id: 1, greenhouse_id: 1, device_name: 'DHT22_01', device_type: 'sensor', gpio_pin: 'GPIO4' },
+        { device_id: 2, greenhouse_id: 1, device_name: 'LDR_Roof', device_type: 'sensor', gpio_pin: 'GPIO34' },
+        { device_id: 3, greenhouse_id: 1, device_name: 'VR_Dimmer', device_type: 'sensor', gpio_pin: 'GPIO35' },
+        { device_id: 4, greenhouse_id: 1, device_name: 'LED_GrowLight', device_type: 'actuator', gpio_pin: 'GPIO25' },
+        { device_id: 5, greenhouse_id: 1, device_name: 'Water_Pump', device_type: 'actuator', gpio_pin: 'GPIO26' },
+        { device_id: 6, greenhouse_id: 2, device_name: 'DHT22_B01', device_type: 'sensor', gpio_pin: 'GPIO4' }
+      ],
+      sensor_logs: [
+        { log_id: 1, device_id: 1, temperature: 28.5, humidity: 65.0, ldr_value: 2450, vr_value: 1800, recorded_at: new Date().toISOString() }
+      ],
+      actuator_logs: [
+        { act_log_id: 1, device_id: 4, state: 1, pwm_brightness: 180, control_mode: 'AUTO', executed_at: new Date().toISOString() }
+      ]
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('sqlCodeContent').textContent = SCHEMA_SQL;
+      const savedUrl = localStorage.getItem('sb_url');
+      const savedKey = localStorage.getItem('sb_key');
+      if (savedUrl) document.getElementById('inputSupabaseUrl').value = savedUrl;
+      if (savedKey) document.getElementById('inputSupabaseKey').value = savedKey;
+      renderAll();
+      appendApiLog('GET', '/rest/v1/greenhouses?select=*', '200 OK', { status: 'Ready in Demo Mode' });
+    });
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-section').forEach(el => el.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.className = 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition text-indigo-200 hover:bg-indigo-900/70';
+      });
+      document.getElementById('nav-' + tabId).className = 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition bg-indigo-600 text-white shadow-sm';
+    }
+
+    function openSqlModal() {
+      const m = document.getElementById('sqlModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeSqlModal() {
+      const m = document.getElementById('sqlModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+    function copySqlCode() {
+      navigator.clipboard.writeText(SCHEMA_SQL);
+      alert('คัดลอกสคริปต์ schema.sql เรียบร้อยแล้ว!');
+    }
+    function downloadSqlFile() {
+      const blob = new Blob([SCHEMA_SQL], { type: 'text/sql;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'schema.sql';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function connectSupabase() {
+      const url = document.getElementById('inputSupabaseUrl').value.trim();
+      const key = document.getElementById('inputSupabaseKey').value.trim();
+      if (!url || !key) return alert('กรุณากรอก Project URL และ Anon Key ให้ครบถ้วนครับ');
+
+      try {
+        supabaseClient = window.supabase.createClient(url, key);
+        const { error } = await supabaseClient.from('greenhouses').select('*');
+        if (error) throw error;
+
+        isLiveMode = true;
+        localStorage.setItem('sb_url', url);
+        localStorage.setItem('sb_key', key);
+
+        document.getElementById('sidebarStatusTitle').innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span class="text-emerald-300">Supabase Live (เชื่อมต่อจริง)</span>`;
+        document.getElementById('sidebarStatusDesc').textContent = 'กำลังเชื่อมต่อฐานข้อมูลจริงบน Cloud เรียบร้อยแล้ว';
+
+        await refreshAllData();
+        alert('เชื่อมต่อ Supabase สำเร็จ! สามารถไปที่เมนู "2. โรงเรือน & อุปกรณ์" ได้เลยครับ');
+        switchTab('tab-master');
+      } catch (err) {
+        alert('เชื่อมต่อไม่สำเร็จ: ' + (err.message || err));
+      }
+    }
+
+    function switchToDemoMode() {
+      isLiveMode = false;
+      supabaseClient = null;
+      document.getElementById('sidebarStatusTitle').innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span><span>Demo Mode (จำลอง)</span>`;
+      document.getElementById('sidebarStatusDesc').textContent = 'กำลังจำลองข้อมูลในเบราว์เซอร์ กรอก API ด้านขวาเพื่อเชื่อมต่อ Supabase จริง';
+      renderAll();
+    }
+
+    async function insertGreenhouse() {
+      const name = document.getElementById('ghName').value.trim();
+      const crop_type = document.getElementById('ghCrop').value.trim() || 'พืชทั่วไป';
+      const area_sqm = parseFloat(document.getElementById('ghArea').value) || 100;
+      const status = document.getElementById('ghStatus').value;
+      if (!name) return alert('กรุณากรอกชื่อโรงเรือน');
+
+      const payload = { name, crop_type, area_sqm, status };
+      if (isLiveMode && supabaseClient) {
+        const { data, error } = await supabaseClient.from('greenhouses').insert([payload]).select();
+        if (error) return alert('Error: ' + error.message);
+        appendApiLog('POST', '/rest/v1/greenhouses', '201 Created', data[0]);
+        await refreshAllData();
+      } else {
+        const nextId = demoData.greenhouses.length ? Math.max(...demoData.greenhouses.map(g => g.greenhouse_id)) + 1 : 1;
+        const newRow = { greenhouse_id: nextId, ...payload };
+        demoData.greenhouses.push(newRow);
+        appendApiLog('POST', '/rest/v1/greenhouses', '201 Created', newRow);
+        renderAll();
+      }
+      document.getElementById('ghName').value = '';
+      document.getElementById('ghCrop').value = '';
+    }
+
+    async function insertDevice() {
+      const greenhouse_id = parseInt(document.getElementById('devGhSelect').value);
+      const device_name = document.getElementById('devName').value.trim();
+      const device_type = document.getElementById('devType').value;
+      const gpio_pin = document.getElementById('devGpio').value.trim() || 'GPIO0';
+      if (!greenhouse_id || !device_name) return alert('กรุณาเลือกโรงเรือนและชื่ออุปกรณ์');
+
+      const payload = { greenhouse_id, device_name, device_type, gpio_pin };
+      if (isLiveMode && supabaseClient) {
+        const { data, error } = await supabaseClient.from('devices').insert([payload]).select();
+        if (error) return alert('Error: ' + error.message);
+        appendApiLog('POST', '/rest/v1/devices', '201 Created', data[0]);
+        await refreshAllData();
+      } else {
+        const nextId = demoData.devices.length ? Math.max(...demoData.devices.map(d => d.device_id)) + 1 : 1;
+        const newRow = { device_id: nextId, ...payload };
+        demoData.devices.push(newRow);
+        appendApiLog('POST', '/rest/v1/devices', '201 Created', newRow);
+        renderAll();
+      }
+      document.getElementById('devName').value = '';
+      document.getElementById('devGpio').value = '';
+    }
+
+    async function insertSensorLog() {
+      const device_id = parseInt(document.getElementById('teleSensorSelect').value);
+      if (!device_id) return alert('กรุณาเพิ่มอุปกรณ์ประเภท sensor ในโรงเรือนนี้ก่อน');
+
+      const payload = {
+        device_id,
+        temperature: parseFloat(document.getElementById('sliderTemp').value),
+        humidity: parseFloat(document.getElementById('sliderHumid').value),
+        ldr_value: parseInt(document.getElementById('sliderLdr').value),
+        vr_value: parseInt(document.getElementById('sliderVr').value)
+      };
+
+      if (isLiveMode && supabaseClient) {
+        const { data, error } = await supabaseClient.from('sensor_logs').insert([payload]).select();
+        if (error) return alert('Error: ' + error.message);
+        appendApiLog('POST', '/rest/v1/sensor_logs', '201 Created', data[0]);
+        await refreshAllData();
+      } else {
+        const nextId = demoData.sensor_logs.length ? Math.max(...demoData.sensor_logs.map(s => s.log_id)) + 1 : 1;
+        const newRow = { log_id: nextId, ...payload, recorded_at: new Date().toISOString() };
+        demoData.sensor_logs.unshift(newRow);
+        appendApiLog('POST', '/rest/v1/sensor_logs', '201 Created', newRow);
+        renderAll();
+      }
+    }
+
+    async function insertActuatorLog() {
+      const device_id = parseInt(document.getElementById('actDeviceSelect').value);
+      if (!device_id) return alert('กรุณาเพิ่มอุปกรณ์ประเภท actuator ก่อน');
+
+      const payload = {
+        device_id,
+        state: currentActuatorState,
+        pwm_brightness: parseInt(document.getElementById('sliderPwm').value),
+        control_mode: document.querySelector('input[name="controlMode"]:checked').value
+      };
+
+      if (isLiveMode && supabaseClient) {
+        const { data, error } = await supabaseClient.from('actuator_logs').insert([payload]).select();
+        if (error) return alert('Error: ' + error.message);
+        appendApiLog('POST', '/rest/v1/actuator_logs', '201 Created', data[0]);
+        await refreshAllData();
+      } else {
+        const nextId = demoData.actuator_logs.length ? Math.max(...demoData.actuator_logs.map(a => a.act_log_id)) + 1 : 1;
+        const newRow = { act_log_id: nextId, ...payload, executed_at: new Date().toISOString() };
+        demoData.actuator_logs.unshift(newRow);
+        appendApiLog('POST', '/rest/v1/actuator_logs', '201 Created', newRow);
+        renderAll();
+      }
+    }
+
+    async function refreshAllData() {
+      if (isLiveMode && supabaseClient) {
+        const [ghRes, devRes, senRes, actRes] = await Promise.all([
+          supabaseClient.from('greenhouses').select('*').order('greenhouse_id', { ascending: true }),
+          supabaseClient.from('devices').select('*').order('device_id', { ascending: true }),
+          supabaseClient.from('sensor_logs').select('*').order('log_id', { ascending: false }).limit(10),
+          supabaseClient.from('actuator_logs').select('*').order('act_log_id', { ascending: false }).limit(10)
+        ]);
+        if (!ghRes.error) demoData.greenhouses = ghRes.data || [];
+        if (!devRes.error) demoData.devices = devRes.data || [];
+        if (!senRes.error) demoData.sensor_logs = senRes.data || [];
+        if (!actRes.error) demoData.actuator_logs = actRes.data || [];
+      }
+      appendApiLog('GET', '/rest/v1/sensor_logs & actuator_logs?select=*', '200 OK', {
+        sensor_rows: demoData.sensor_logs.length,
+        actuator_rows: demoData.actuator_logs.length
+      });
+      renderAll();
+    }
+
+    function updateSliderDisplays() {
+      document.getElementById('valTempBadge').textContent = parseFloat(document.getElementById('sliderTemp').value).toFixed(1) + ' °C';
+      document.getElementById('valHumidBadge').textContent = parseFloat(document.getElementById('sliderHumid').value).toFixed(1) + ' %';
+      document.getElementById('valLdrBadge').textContent = document.getElementById('sliderLdr').value;
+      document.getElementById('valVrBadge').textContent = document.getElementById('sliderVr').value;
+    }
+
+    function randomizeSensors() {
+      document.getElementById('sliderTemp').value = (24 + Math.random() * 11).toFixed(1);
+      document.getElementById('sliderHumid').value = (50 + Math.random() * 35).toFixed(1);
+      document.getElementById('sliderLdr').value = Math.floor(Math.random() * 4096);
+      document.getElementById('sliderVr').value = Math.floor(Math.random() * 4096);
+      updateSliderDisplays();
+    }
+
+    function toggleAutoSend() {
+      if (document.getElementById('autoSendCheck').checked) {
+        insertSensorLog();
+        autoSendTimer = setInterval(() => {
+          randomizeSensors();
+          insertSensorLog();
+        }, 5000);
+      } else {
+        clearInterval(autoSendTimer);
+        autoSendTimer = null;
+      }
+    }
+
+    function setActuatorState(state) {
+      currentActuatorState = state;
+      const btnOff = document.getElementById('btnStateOff');
+      const btnOn = document.getElementById('btnStateOn');
+      if (state === 0) {
+        btnOff.className = 'py-2.5 rounded-xl font-bold text-xs border bg-rose-600 text-white border-rose-600';
+        btnOn.className = 'py-2.5 rounded-xl font-bold text-xs border bg-white text-slate-600 border-slate-300';
+      } else {
+        btnOn.className = 'py-2.5 rounded-xl font-bold text-xs border bg-emerald-600 text-white border-emerald-600';
+        btnOff.className = 'py-2.5 rounded-xl font-bold text-xs border bg-white text-slate-600 border-slate-300';
+      }
+    }
+
+    function updatePwmDisplay() {
+      const pwm = parseInt(document.getElementById('sliderPwm').value);
+      document.getElementById('valPwmBadge').textContent = `${pwm} / 255`;
+      document.getElementById('pwmPercentText').textContent = `ความสว่างจำลอง: ${Math.round((pwm / 255) * 100)}%`;
+      const bulb = document.getElementById('pwmBulb');
+      bulb.style.backgroundColor = pwm > 0 ? `rgba(8, 145, 178, ${0.25 + (pwm / 255) * 0.75})` : '#cbd5e1';
+    }
+
+    function renderAll() {
+      document.getElementById('sideGhCount').textContent = `GH: ${demoData.greenhouses.length}`;
+      document.getElementById('sideDevCount').textContent = `DEV: ${demoData.devices.length}`;
+
+      const devGhSelect = document.getElementById('devGhSelect');
+      const teleGhSelect = document.getElementById('teleGhSelect');
+      const prevDevGh = devGhSelect.value;
+      const prevTeleGh = teleGhSelect.value;
+
+      const ghHtml = demoData.greenhouses.map(g => `<option value="${g.greenhouse_id}">#${g.greenhouse_id} ${g.name}</option>`).join('');
+      devGhSelect.innerHTML = ghHtml;
+      teleGhSelect.innerHTML = ghHtml;
+      if (prevDevGh) devGhSelect.value = prevDevGh;
+      if (prevTeleGh) teleGhSelect.value = prevTeleGh;
+
+      document.getElementById('deviceTagList').innerHTML = demoData.devices.map(d => {
+        const cls = d.device_type === 'actuator'
+          ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
+          : 'bg-indigo-50 text-indigo-800 border-indigo-200';
+        return `<span class="border ${cls} rounded-xl px-3 py-1.5 text-xs font-code">
+          <strong>#${d.device_id}</strong> ${d.device_name} (${d.gpio_pin}) • GH#${d.greenhouse_id}
+        </span>`;
+      }).join('');
+
+      syncSensorDropdown();
+
+      const actSelect = document.getElementById('actDeviceSelect');
+      const prevAct = actSelect.value;
+      const actuators = demoData.devices.filter(d => d.device_type === 'actuator');
+      actSelect.innerHTML = actuators.length
+        ? actuators.map(a => `<option value="${a.device_id}">#${a.device_id} ${a.device_name} (${a.gpio_pin})</option>`).join('')
+        : `<option value="">-- ไม่มี actuator --</option>`;
+      if (prevAct) actSelect.value = prevAct;
+
+      const sensorSlice = demoData.sensor_logs.slice(0, 10);
+      document.getElementById('sensorRowCount').textContent = `${sensorSlice.length} rows`;
+      document.getElementById('sensorLogsBody').innerHTML = sensorSlice.map(r => {
+        const dev = demoData.devices.find(d => d.device_id === r.device_id);
+        return `<tr>
+          <td class="py-2.5 px-3 font-code text-slate-400">#${r.log_id}</td>
+          <td class="py-2.5 px-3 font-semibold">${dev ? dev.device_name : 'DEV#' + r.device_id}</td>
+          <td class="py-2.5 px-3 font-code text-indigo-600 font-bold">${Number(r.temperature).toFixed(1)}°C</td>
+          <td class="py-2.5 px-3 font-code text-cyan-600 font-bold">${Number(r.humidity).toFixed(1)}%</td>
+          <td class="py-2.5 px-3 font-code text-slate-600">${r.ldr_value} / ${r.vr_value}</td>
+          <td class="py-2.5 px-3 font-code text-slate-400">${new Date(r.recorded_at).toLocaleTimeString('th-TH', { hour12: false })}</td>
+        </tr>`;
+      }).join('');
+
+      const actSlice = demoData.actuator_logs.slice(0, 10);
+      document.getElementById('actuatorRowCount').textContent = `${actSlice.length} rows`;
+      document.getElementById('actuatorLogsBody').innerHTML = actSlice.map(r => {
+        const dev = demoData.devices.find(d => d.device_id === r.device_id);
+        const badge = r.state === 1
+          ? `<span class="bg-emerald-100 text-emerald-700 font-code font-bold px-2 py-0.5 rounded">1 • ON</span>`
+          : `<span class="bg-rose-100 text-rose-700 font-code font-bold px-2 py-0.5 rounded">0 • OFF</span>`;
+        return `<tr>
+          <td class="py-2.5 px-3 font-code text-slate-400">#${r.act_log_id}</td>
+          <td class="py-2.5 px-3 font-semibold">${dev ? dev.device_name : 'DEV#' + r.device_id}</td>
+          <td class="py-2.5 px-3">${badge}</td>
+          <td class="py-2.5 px-3 font-code">${r.pwm_brightness}</td>
+          <td class="py-2.5 px-3 font-code">${r.control_mode}</td>
+          <td class="py-2.5 px-3 font-code text-slate-400">${new Date(r.executed_at).toLocaleTimeString('th-TH', { hour12: false })}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function syncSensorDropdown() {
+      const ghId = parseInt(document.getElementById('teleGhSelect').value);
+      const sensorSelect = document.getElementById('teleSensorSelect');
+      const sensors = demoData.devices.filter(d => d.device_type === 'sensor' && d.greenhouse_id === ghId);
+      sensorSelect.innerHTML = sensors.length
+        ? sensors.map(s => `<option value="${s.device_id}">#${s.device_id} ${s.device_name} (${s.gpio_pin})</option>`).join('')
+        : `<option value="">-- ไม่มีเซนเซอร์ในโรงเรือนนี้ --</option>`;
+    }
+
+    function appendApiLog(method, endpoint, status, payloadObj) {
+      const container = document.getElementById('apiLogContainer');
+      const timeStr = new Date().toLocaleTimeString('th-TH', { hour12: false });
+      const entry = document.createElement('div');
+      entry.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3';
+      entry.innerHTML = `
+        <div class="flex justify-between items-center mb-1">
+          <span><span class="text-slate-500">[${timeStr}]</span> <strong class="text-cyan-400">${method}</strong> ${endpoint}</span>
+          <span class="text-emerald-400 font-semibold">${status}</span>
+        </div>
+        <div class="text-slate-400 break-all">${JSON.stringify(payloadObj)}</div>
+      `;
+      container.prepend(entry);
+    }
+
+    function clearApiLogs() {
+      document.getElementById('apiLogContainer').innerHTML = '';
+    }
+  </script>
+</body>
+</html>
